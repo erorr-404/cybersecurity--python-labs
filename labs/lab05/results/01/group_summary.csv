@@ -1,0 +1,5 @@
+group,rows,known_y,missing_y,mean_y,median_y,above_count
+group-1,9,8,1,525.0,525.0,4
+group-2,9,8,1,500.0,500.0,4
+group-3,8,8,0,475.0,475.0,4
+group-4,8,8,0,462.5,500.0,5

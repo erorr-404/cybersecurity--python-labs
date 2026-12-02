@@ -57,9 +57,9 @@ def clean_data(
     rejected = df.loc[invalid].copy()
     accepted = df.loc[~invalid].copy()
 
-    accepted["observed_at"] = dates
-    accepted["x"] = x
-    accepted["y"] = y
+    accepted["observed_at"] = dates.loc[accepted.index]
+    accepted["x"] = x.loc[accepted.index]
+    accepted["y"] = y.loc[accepted.index]
 
     accepted = accepted.drop(columns=["reason"])
 

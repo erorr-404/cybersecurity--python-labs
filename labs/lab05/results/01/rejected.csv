@@ -1,0 +1,5 @@
+source_file,card_index,record_id,observed_at,group,x,y,reason
+page_2.html,17,,2026-10-21,group-1,373,"-25,00",Invalid y.
+page_2.html,18,V03-038,2026-02-30,group-2,383,"-50,00",Invalid y.
+page_2.html,19,V03-039,2026-10-21,group-3,-1,"-75,00",Invalid y.
+page_2.html,20,V03-040,2026-10-21,group-4,100,помилка,Invalid y.

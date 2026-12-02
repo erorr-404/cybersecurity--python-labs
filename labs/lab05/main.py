@@ -33,8 +33,11 @@ def read_file(path: Path) -> str:
     if not file.exists():
         raise ValueError(f"File {path} does not exist.")
 
-    with open(file, mode="r", encoding="utf-8") as f:
-        return f.read()
+    try:
+        with open(file, mode="r", encoding="utf-8") as f:
+            return f.read()
+    except UnicodeError as e:
+        raise ValueError(f"Cannot read {path}: {e}") from e
 
 
 def build_report(
@@ -108,7 +111,7 @@ def main(argv=None):
     report = build_report(VARIANT_NUMBER, T, statistics, mean, std, cor)
 
     if not is_dir_empty(output_dir):
-        raise ValueError("Output directory must be empty.")
+        raise ValueError(f"Output directory {output_dir} must be empty.")
 
     try:
         save_report(report, output_dir)
@@ -131,7 +134,8 @@ if __name__ == "__main__":
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
     except ParsingException as e:
-        print(f"Error during parsing file {e.file} .")
+        print(f"Error during parsing file {e.file}: {e}.", file=sys.stderr)
+        sys.exit(1)
 
 # T — мінімальне значення y , за якого запис потрапляє до відбору
 # Книжковий каталог: видання, X: Кількість сторінок, Y: Ціна, грн поріг T: 500
