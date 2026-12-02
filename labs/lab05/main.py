@@ -1,33 +1,91 @@
-from labs.lab05.parsing import RawArticle, parse_page
-from labs.lab05.analysis import clean_data
+import argparse
+import json
+import sys
 from pathlib import Path
+
 from pandas import DataFrame
-import re
-from dataclasses import dataclass
-from typing import Literal, Any
+from rich import print_json
 
-date_regex = r"^\d{4}\-(0[1-9]|1[012])\-(0[1-9]|[12][0-9]|3[01])$"
-legal_groups = {"group-1", "group-2", "group-3", "group-4"}
+from labs.lab05.analysis import (
+    clean_data,
+    complete_correlation,
+    numpy_summarize,
+    summarize,
+)
+from labs.lab05.parsing import ParsingException, RawArticle, parse_page
+from shared.student import VARIANT_NUMBER
+
+T = 500.0
 
 
-def print_list(l: list[Any]) -> None:
-    for i in l:
-        print(i)
+def setup_argparse() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="Lab5")
+
+    parser.add_argument("--input-dir", required=True)
+    parser.add_argument("--output-dir", required=True)
+
+    return parser
 
 
 def read_file(path: Path) -> str:
     file = Path(path)
 
     if not file.exists():
-        raise ValueError("File does not exist.")
+        raise ValueError(f"File {path} does not exist.")
 
     with open(file, mode="r", encoding="utf-8") as f:
         return f.read()
 
 
-def main():
-    f1 = Path("labs/lab05/data/variant_03/page_1.html")
-    f2 = Path("labs/lab05/data/variant_03/page_2.html")
+def build_report(
+    variant: int,
+    t: float,
+    stats: dict,
+    mean: float | None,
+    std: float | None,
+    cor: dict,
+):
+    return {
+        "variant": variant,
+        "threshold": t,
+        "quality": stats,
+        "numpy_summary": {"mean_y": mean, "std_y": std},
+        "correlation": cor,
+    }
+
+
+def save_report(report: dict, dir_path: Path):
+    dir_path.mkdir(parents=True, exist_ok=True)
+    with open(dir_path / "summary.json", "w", encoding="utf-8") as f:
+        json.dump(report, f, allow_nan=False)
+
+
+def save_csv(df: DataFrame, file_path: Path):
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(
+        file_path, index=False, encoding="utf-8", na_rep="", date_format="%Y-%m-%d"
+    )
+
+
+def is_dir_empty(p: Path) -> bool:
+    if not p.exists():
+        return True
+    return next(p.iterdir(), None) is None
+
+
+def main(argv=None):
+
+    parser = setup_argparse()
+    args = parser.parse_args(argv)
+
+    input_dir = Path(args.input_dir)
+    output_dir = Path(args.output_dir)
+
+    if output_dir.is_file() or input_dir.is_file():
+        raise ValueError("--input-dir and --output-dir can not be a file.")
+
+    f1 = input_dir / "page_1.html"
+    f2 = input_dir / "page_2.html"
 
     data: list[RawArticle] = []
 
@@ -38,16 +96,42 @@ def main():
 
     df = DataFrame(data)
 
-    accepted, rejected, statistics = clean_data(df)
+    clean, rejected, statistics = clean_data(df)
 
-    for key, val in statistics.items():
-        print(f"{key}: {val}")
+    if clean.empty:
+        raise ValueError("No valid records.")
+
+    summary = summarize(clean, T)
+    mean, std = numpy_summarize(clean)
+    cor = complete_correlation(clean)
+
+    report = build_report(VARIANT_NUMBER, T, statistics, mean, std, cor)
+
+    if not is_dir_empty(output_dir):
+        raise ValueError("Output directory must be empty.")
+
+    try:
+        save_report(report, output_dir)
+
+        save_csv(clean, output_dir / "clean.csv")
+        save_csv(rejected, output_dir / "rejected.csv")
+        save_csv(summary, output_dir / "group_summary.csv")
+
+    except (OSError, ValueError) as e:
+        raise RuntimeError(f"Output may be incomplete in {output_dir}: {e}") from e
+
+    print_json(data=report)
+    print(f"Results successfully saved to {output_dir}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError, RuntimeError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    except ParsingException as e:
+        print(f"Error during parsing file {e.file} .")
 
-
-# Засобами pandas застосуйте правила розділу 3.3. Збережіть clean.csv і rejected.csv . Дати
-# записуйте як YYYY-MM-DD , пропущений y у CSV — порожньою коміркою. Навіть порожній файл
-# відхилень повинен мати заголовки.
+# T — мінімальне значення y , за якого запис потрапляє до відбору
+# Книжковий каталог: видання, X: Кількість сторінок, Y: Ціна, грн поріг T: 500

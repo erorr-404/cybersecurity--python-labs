@@ -1,6 +1,8 @@
-import pandas as pd
-import numpy as np
 from typing import Literal
+
+import numpy as np
+import pandas as pd
+import scipy
 
 valid_groups = {f"group-{i}" for i in range(1, 5)}
 date_regex = r"^\d{4}\-(0[1-9]|1[012])\-(0[1-9]|[12][0-9]|3[01])$"
@@ -84,3 +86,75 @@ def clean_data(
             "missing_y_count": missing_y_count,
         },
     )
+
+
+def correlation(df: pd.DataFrame):
+    complete_pairs = df.loc[df["x"].notna() & df["y"].notna()]
+
+    count = len(complete_pairs)
+
+    if count < 3:
+        return {"pairs": count, "r": None, "status": "insufficient_data"}
+
+    if complete_pairs["x"].nunique() == 1 or complete_pairs["y"].nunique() == 1:
+        return {"pairs": count, "r": None, "status": "constant_input"}
+
+    pcc = scipy.stats.pearsonr(complete_pairs["x"], complete_pairs["y"]).statistic
+
+    if not np.isfinite(pcc):
+        raise RuntimeError("Invalid PCC.")
+
+    return {"pairs": count, "r": float(pcc), "status": "ok"}
+
+
+def complete_correlation(df: pd.DataFrame):
+    return {
+        "overall": correlation(df),
+        "by_group": {name: correlation(group) for name, group in df.groupby("group")},
+    }
+
+
+def summarize(df: pd.DataFrame, t: float):
+    grouped = df.groupby("group")
+
+    rows = grouped.size()
+    known_y = grouped["y"].count()
+    missing_y = rows - known_y
+    mean_y = grouped["y"].mean()
+    median_y = grouped["y"].median()
+    above_count = (df["y"] >= t).groupby(df["group"]).sum()
+
+    res = (
+        pd.DataFrame(
+            {
+                "rows": rows,
+                "known_y": known_y,
+                "missing_y": missing_y,
+                "mean_y": mean_y,
+                "median_y": median_y,
+                "above_count": above_count,
+            }
+        )
+        .reset_index()
+        .sort_values(by=["group"])
+    )
+
+    return res
+
+
+def numpy_summarize(df: pd.DataFrame):
+    arr = df["y"].dropna().to_numpy()
+
+    if len(arr) == 0:
+        return None, None
+
+    if not np.isfinite(arr).all():
+        raise RuntimeError("Array contains non-finite values.")
+
+    mean = float(np.mean(arr))
+    std = float(np.std(arr, ddof=0))
+
+    if not np.isfinite(mean) or not np.isfinite(std):
+        raise RuntimeError("Invalid Mean or StD.")
+
+    return mean, std

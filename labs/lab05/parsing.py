@@ -1,10 +1,17 @@
-from bs4.element import AttributeValueList
-from bs4 import BeautifulSoup, Tag
 from dataclasses import dataclass
+
+from bs4 import BeautifulSoup, Tag
+from bs4.element import AttributeValueList
 
 
 class ParsingException(Exception):
-    pass
+    def __init__(
+        self,
+        *args: object,
+        file: str,
+    ) -> None:
+        super().__init__(*args)
+        self.file = file
 
 
 @dataclass
@@ -30,21 +37,12 @@ def parse_page(html: str, source_file: str) -> list[RawArticle]:
 
     articles: list[RawArticle] = []
 
-    container: Tag | None = parser.select_one("#measurements")
+    container: Tag | None = parser.select_one("main#measurements")
 
     if container is None:
-        raise ParsingException("Can not find container.")
+        raise ParsingException("Can not find container.", file=source_file)
 
-    for art in container.find_all("article"):
-
-        c_index_tag: Tag | None = art.select_one("h2 > span")
-        c_index_raw: str = get_simple_value(c_index_tag)
-
-        try:
-            c_index: int = int(c_index_raw)
-        except ValueError:
-            c_index = -1
-
+    for c_index, art in enumerate(container.select("article.measurement"), start=1):
         record_id_attr: str | AttributeValueList = art.attrs.get("data-id", "")
         record_id: str = (
             record_id_attr.strip() if isinstance(record_id_attr, str) else ""
@@ -67,6 +65,6 @@ def parse_page(html: str, source_file: str) -> list[RawArticle]:
         articles.append(article)
 
     if len(articles) == 0:
-        raise ParsingException("Can not find articles.")
+        raise ParsingException("Can not find articles.", file=source_file)
 
     return articles
